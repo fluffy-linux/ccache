@@ -681,6 +681,28 @@ find_module_files(const fs::path& dir, std::string_view extension)
   return module_files;
 }
 
+// Whether `arg` names a directory that the compiler takes its own programs from
+// (-B, also called --prefix) or a list of Clang's for code generation. After a
+// change in there alone, the result would be a false cache hit.
+bool
+names_unhashed_input(std::string_view arg)
+{
+  static constexpr std::string_view prefixes[] = {
+    "-B",
+    "--prefix",
+    "-fmemory-profile-use=",
+    "-fsanitize-coverage-allowlist=",
+    "-fsanitize-coverage-ignorelist=",
+    "-fxray-always-instrument=",
+    "-fxray-attr-list=",
+    "-fxray-never-instrument=",
+  };
+  return std::any_of(
+    std::begin(prefixes), std::end(prefixes), [&](std::string_view prefix) {
+      return arg.starts_with(prefix);
+    });
+}
+
 // Returns std::nullopt if the option wasn't recognized, otherwise the error
 // code (with Statistic::none for "no error").
 std::optional<Statistic>
@@ -799,6 +821,13 @@ process_option_arg(const Context& ctx,
   if (compopt_too_hard(arg) || arg.starts_with("-fdump-")
       || arg.starts_with("-MJ") || arg.starts_with("--config-system-dir=")
       || arg.starts_with("--config-user-dir=")) {
+    LOG("Compiler option {} is unsupported", args[i]);
+    return Statistic::unsupported_compiler_option;
+  }
+
+  // These name something that the compiler reads, or runs, of which only the
+  // name would be part of the key.
+  if (names_unhashed_input(arg)) {
     LOG("Compiler option {} is unsupported", args[i]);
     return Statistic::unsupported_compiler_option;
   }

@@ -1517,7 +1517,7 @@ EOF
     fi
 
     # -------------------------------------------------------------------------
-    TEST "Argument-less -B and -L"
+    TEST "-B is not cached"
 
     cat <<EOF >test.c
 #include <stdio.h>
@@ -1531,12 +1531,11 @@ int main(void)
 EOF
 
     $CCACHE_COMPILE -B -L -DFOO -c test.c
-    expect_stat direct_cache_hit 0
-    expect_stat cache_miss 1
+    expect_stat unsupported_compiler_option 1
 
     $CCACHE_COMPILE -B -L -DBAR -c test.c
-    expect_stat direct_cache_hit 0
-    expect_stat cache_miss 2
+    expect_stat unsupported_compiler_option 2
+    expect_stat cache_miss 0
 
     # -------------------------------------------------------------------------
     TEST "CCACHE_IGNOREHEADERS with filename"

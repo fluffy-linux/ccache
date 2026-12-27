@@ -88,6 +88,27 @@ TEST_CASE("dash_E_should_result_in_called_for_preprocessing")
   CHECK(process_args(ctx).error() == Statistic::called_for_preprocessing);
 }
 
+TEST_CASE("options_that_name_unhashed_input_should_be_unsupported")
+{
+  TestContext test_context;
+
+  REQUIRE(util::write_file("foo.c", ""));
+
+  for (const char* const option : {"-B dir",
+                                   "-Bdir",
+                                   "--prefix=dir",
+                                   "-fmemory-profile-use=list",
+                                   "-fsanitize-coverage-allowlist=list",
+                                   "-fsanitize-coverage-ignorelist=list",
+                                   "-fxray-always-instrument=list",
+                                   "-fxray-attr-list=list",
+                                   "-fxray-never-instrument=list"}) {
+    Context ctx;
+    ctx.orig_args = Args::from_string(FMT("cc {} -c foo.c", option));
+    CHECK(process_args(ctx).error() == Statistic::unsupported_compiler_option);
+  }
+}
+
 TEST_CASE("dash_M_should_be_unsupported")
 {
   TestContext test_context;
