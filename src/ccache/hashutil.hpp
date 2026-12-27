@@ -40,7 +40,7 @@ enum class SourceCodeScan {
   found_time = 1U << 1,
   found_timestamp = 1U << 2,
   found_embed = 1U << 3,
-  found_incbin = 1U << 4,
+  found_incbin = 1U << 4, // or the assembler's include directive
 };
 
 using SourceCodeScanResult = util::BitSet<SourceCodeScan>;
@@ -54,7 +54,7 @@ SourceCodeScanResult check_for_source_code_patterns_avx2(std::string_view str);
 SourceCodeScanResult
 check_for_source_code_patterns_scalar(std::string_view str);
 
-// Return the position of the next incbin directive in `str` or
+// Return the position of the next incbin or include directive in `str` or
 // `std::string_view::npos` if not found.
 size_t find_incbin_directive(std::string_view str, size_t start = 0);
 

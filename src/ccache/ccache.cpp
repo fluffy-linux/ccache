@@ -749,8 +749,8 @@ do_process_preprocessed_data(Context& ctx, Hash& hash, util::Bytes&& data)
       && ctx.config.compiler_type() != CompilerType::msvc
       && contains_incbin_directive(util::to_string_view(data))) {
     if (!ctx.config.sloppiness().contains(core::Sloppy::incbin)) {
-      // An assembler .inc bin (without the space) statement, which could be
-      // part of inline assembly, refers to an external file. If the file
+      // An assembler .inc bin or .inc lude (without the space) statement, which
+      // could be part of inline assembly, refers to an external file. If the file
       // changes, the hash should change as well, but finding out what file to
       // hash is too hard for ccache, so just bail out.
       LOG("Found potential unsupported .inc{}bin directive in source code", "");

@@ -389,6 +389,35 @@ TEST_CASE("find_incbin_directive")
   CHECK(find_incbin_directive(
           FMT(".inc{}bin(data) .inc{}bin \"data.bin\"", "", ""), 1)
         == 14);
+  CHECK(find_incbin_directive(FMT(".INC{}BIN \"data.bin\"", "")) == 0);
+}
+
+TEST_CASE("find_incbin_directive: include")
+{
+  // What the assembler reads.
+  CHECK(find_incbin_directive(FMT(".inc{}lude \"a.inc\"", "")) == 0);
+  CHECK(find_incbin_directive(FMT("\t.inc{}lude\"a.inc\"", "")) == 1);
+  CHECK(find_incbin_directive(FMT(".INC{}LUDE \"a.inc\"", "")) == 0);
+  CHECK(find_incbin_directive(FMT("asm(\".inc{}lude \\\"a.inc\\\"\");", "")) == 5);
+  CHECK(find_incbin_directive(FMT("asm(\".inc{}lude\\t\\\"a.inc\\\"\");", "")) == 5);
+  CHECK(find_incbin_directive(FMT("asm(\".inc{}lude\" \" \\\"a.inc\\\"\");", ""))
+        == 5);
+  CHECK(find_incbin_directive(FMT(".inc{}lude \\file", "")) == 0);
+  CHECK(find_incbin_directive(FMT(".inc{}lude a.inc", "")) == 0);
+  CHECK(find_incbin_directive(FMT(".inc{}lude /a.inc", "")) == 0);
+
+  // Members in C and C++.
+  for (const auto* source : {".inc{}lude(a)",
+                             "x.inc{}lude = y;",
+                             "x.inc{}lude;",
+                             "x.inc{}lude->y",
+                             "x.inc{}lude[0]",
+                             "x.inc{}lude_dirs \"a\"",
+                             "x.inc{}ludes \"a\"",
+                             ".inc{}lude"}) {
+    CHECK(find_incbin_directive(fmt::format(fmt::runtime(source), ""))
+          == std::string_view::npos);
+  }
 }
 
 TEST_CASE("check_for_source_code_patterns: macro-expanded embed operand")
@@ -603,6 +632,20 @@ TEST_CASE("check_for_source_code_patterns_avx2: incbin without space"
           * doctest::skip(!util::cpu_supports_avx2()))
 {
   CHECK(contains_incbin_directive(FMT(".inc{}bin\"data.bin\"\n", "")));
+}
+
+TEST_CASE("check_for_source_code_patterns_avx2: include"
+          * doctest::skip(!util::cpu_supports_avx2()))
+{
+  // In a whole block of 32 bytes, and behind the last one.
+  for (const auto& space : {std::string(3, ' '), std::string(50, ' ')}) {
+    CHECK(contains_incbin_directive(
+      FMT("{0}.inc{1}lude \"a.inc\"\n{0}", space, "")));
+    CHECK(contains_incbin_directive(
+      FMT("{0}.INC{1}LUDE \"a.inc\"\n{0}", space, "")));
+    CHECK_FALSE(contains_incbin_directive(
+      FMT("{0}x.inc{1}lude = \"a.inc\";\n{0}", space, "")));
+  }
 }
 
 TEST_CASE("check_for_source_code_patterns_avx2: escaped quote"

@@ -151,25 +151,61 @@ check_for_embed_directive(std::string_view str, size_t pos)
   return SourceCodeScan::found_embed;
 }
 
+// Return the position after `directive` (in lower case) if it is at `p`, in
+// upper or lower case, otherwise nullptr.
+const char*
+skip_directive(const char* p, const char* end, std::string_view directive)
+{
+  for (const char c : directive) {
+    if (p == end || util::to_lower(*p) != c) {
+      return nullptr;
+    }
+    ++p;
+  }
+  return p;
+}
+
+// Check for the assembler directives that read another file: .inc-bin and
+// .inc-lude (without the hyphens).
 SourceCodeScan
 check_for_incbin_directive(std::string_view str, size_t pos)
 {
   static constexpr char incbin_data[] = {'.', 'i', 'n', 'c', 'b', 'i', 'n'};
-  static constexpr size_t incbin_size = std::size(incbin_data);
+  static constexpr char include_data[] = {
+    '.', 'i', 'n', 'c', 'l', 'u', 'd', 'e'};
 
-  if (pos + incbin_size > str.size()
-      || std::memcmp(&str[pos], incbin_data, incbin_size) != 0) {
-    return SourceCodeScan::none;
+  const char* const begin = str.data() + pos;
+  const char* const end = str.data() + str.size();
+
+  const char* p =
+    skip_directive(begin, end, {incbin_data, std::size(incbin_data)});
+  if (p) {
+    p = skip_horizontal_whitespace(p, end);
+
+    // If followed by left parenthesis it's a method call.
+    return p < end && *p == '(' ? SourceCodeScan::none
+                                : SourceCodeScan::found_incbin;
   }
 
-  const char* const begin = str.data();
-  const char* const end = begin + str.size();
-  const char* p = begin + pos + incbin_size;
-  p = skip_horizontal_whitespace(p, end);
+  const char* const after_include =
+    skip_directive(begin, end, {include_data, std::size(include_data)});
+  if (after_include) {
+    p = skip_horizontal_whitespace(after_include, end);
 
-  // If followed by left parenthesis it's a method call.
-  return p < end && *p == '(' ? SourceCodeScan::none
-                              : SourceCodeScan::found_incbin;
+    // In C and C++ this is more often a member. The directive is followed by a
+    // string, whose quote is escaped in inline assembly, or by a parameter of an
+    // assembler macro. After whitespace it can also be a macro that expands to a
+    // string or, with --mri, the name itself.
+    if (p < end
+        && (*p == '"' || *p == '\\'
+            || (p > after_include
+                && (util::is_alnum(*p) || *p == '_' || *p == '.'
+                    || *p == '/')))) {
+      return SourceCodeScan::found_incbin;
+    }
+  }
+
+  return SourceCodeScan::none;
 }
 
 void
@@ -272,7 +308,11 @@ check_for_source_code_patterns_avx2(std::string_view str)
   const __m256i temporal_last = _mm256_set1_epi8('E');
   const __m256i hash_sign = _mm256_set1_epi8('#');
   const __m256i period = _mm256_set1_epi8('.');
-  const __m256i incbin_last = _mm256_set1_epi8('n');
+  // The seventh characters of .inc-bin and .inc-lude (without the hyphens),
+  // which can be in upper case.
+  const __m256i incbin_seventh = _mm256_set1_epi8('n');
+  const __m256i include_seventh = _mm256_set1_epi8('d');
+  const __m256i lower_case = _mm256_set1_epi8(0x20);
 
   size_t pos = 0;
   for (; pos + 32 <= str.length(); pos += 32) {
@@ -296,11 +336,13 @@ check_for_source_code_patterns_avx2(std::string_view str)
     uint32_t incbin_mask = 0;
     if (!result.contains(SourceCodeScan::found_incbin)
         && pos + 6 + 32 <= str.length()) {
-      const __m256i block_last =
-        _mm256_loadu_si256(reinterpret_cast<const __m256i*>(&str[pos + 6]));
-      incbin_mask = _mm256_movemask_epi8(
-        _mm256_and_si256(_mm256_cmpeq_epi8(period, block),
-                         _mm256_cmpeq_epi8(incbin_last, block_last)));
+      const __m256i block_seventh = _mm256_or_si256(
+        _mm256_loadu_si256(reinterpret_cast<const __m256i*>(&str[pos + 6])),
+        lower_case);
+      incbin_mask = _mm256_movemask_epi8(_mm256_and_si256(
+        _mm256_cmpeq_epi8(period, block),
+        _mm256_or_si256(_mm256_cmpeq_epi8(incbin_seventh, block_seventh),
+                        _mm256_cmpeq_epi8(include_seventh, block_seventh))));
     }
 
     while (temporal_mask != 0) {

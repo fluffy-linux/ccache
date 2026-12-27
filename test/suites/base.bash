@@ -2000,6 +2000,45 @@ EOF
     expect_stat unsupported_code_directive 1
 
     # -------------------------------------------------------------------------
+    TEST ".include of the assembler"
+
+    # Compile $1 twice, the included file changed in between: the second object
+    # must have what is in it then.
+    compile_twice() {
+        echo '.ascii "first"' >data.inc
+        $CCACHE_COMPILE -c "$1" -o include.o
+        expect_contains include.o first
+        echo '.ascii "second"' >data.inc
+        $CCACHE_COMPILE -c "$1" -o include.o
+        expect_contains include.o second
+    }
+
+    echo '.include "data.inc"' >include.s
+    compile_twice include.s
+    expect_stat unsupported_code_directive 2
+
+    cat <<EOF >include.S
+#define DATA "data.inc"
+        .INCLUDE DATA
+EOF
+    compile_twice include.S
+    expect_stat unsupported_code_directive 4
+
+    echo '__asm__(".include \"data.inc\"");' >include.c
+    compile_twice include.c
+    expect_stat unsupported_code_directive 6
+
+    cat <<EOF >include.c
+struct { int include, include_dirs; } a;
+int f(void) { return a.include + a.include_dirs; }
+EOF
+    $CCACHE_COMPILE -c include.c
+    $CCACHE_COMPILE -c include.c
+    expect_stat preprocessed_cache_hit 1
+    expect_stat cache_miss 1
+    expect_stat unsupported_code_directive 6
+
+    # -------------------------------------------------------------------------
     TEST "incbin method in .cpp"
 
     cat <<EOF >incbin.cpp
