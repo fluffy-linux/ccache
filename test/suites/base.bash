@@ -1141,6 +1141,39 @@ EOF
     expect_stat cache_miss 2
 
     # -------------------------------------------------------------------------
+    TEST "CCACHE_COMPILERCHECK=string, plugins"
+
+    # A compiler whose object code is what its plugin contains.
+    cat >compiler.sh <<'EOF'
+#!/bin/sh
+output=test1.o
+for arg; do
+    case $arg in
+        -E) cat test1.c; exit ;;
+        *plugin=*) plugin=${arg#*=} ;;
+        *.so) plugin=$arg ;;
+    esac
+    [ "$previous" = -o ] && output=$arg
+    previous=$arg
+done
+cat $plugin >$output
+EOF
+    chmod +x compiler.sh
+
+    hits=0
+    for option in -fplugin= -fpass-plugin= "-Xclang -load -Xclang "; do
+        # Twice the same, then another plugin, then the same with new content.
+        for plugin in a.so a.so b.so new-b.so; do
+            echo "$option $plugin" >${plugin#new-}
+            CCACHE_COMPILERCHECK=string:foo $CCACHE ./compiler.sh $option${plugin#new-} -c test1.c
+            expect_content test1.o "$option $plugin"
+        done
+        hits=$((hits + 1))
+        expect_stat preprocessed_cache_hit $hits
+        expect_stat cache_miss $((3 * hits))
+    done
+
+    # -------------------------------------------------------------------------
     TEST "CCACHE_COMPILERCHECK=command"
 if $RUN_WIN_XFAIL; then
     cat >compiler.sh <<EOF

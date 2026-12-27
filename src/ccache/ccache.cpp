@@ -1614,7 +1614,9 @@ hash_compiler(const Context& ctx,
     hash.hash_delimiter("cc_mtime");
     hash.hash(dir_entry.size());
     hash.hash(util::nsec_tot(dir_entry.mtime()));
-  } else if (ctx.config.compiler_check().starts_with("string:")) {
+  } else if (allow_command
+             && ctx.config.compiler_check().starts_with("string:")) {
+    // (The string is about the compiler, not about a plugin.)
     hash.hash_delimiter("cc_hash");
     hash.hash(&ctx.config.compiler_check()[7]);
   } else if (ctx.config.compiler_check() == "content" || !allow_command) {
@@ -2426,11 +2428,13 @@ hash_argument(const Context& ctx,
     return {};
   }
 
-  if (args[i].starts_with("-fplugin=")) {
-    DirEntry dir_entry(&args[i][9], DirEntry::LogOnError::yes);
+  if (args[i].starts_with("-fplugin=")
+      || args[i].starts_with("-fpass-plugin=")) {
+    const auto [option, plugin] = util::split_once(args[i], '=');
+    DirEntry dir_entry(*plugin, DirEntry::LogOnError::yes);
     if (dir_entry.is_regular_file()) {
-      hash.hash_delimiter("plugin");
-      TRY(hash_compiler(ctx, hash, dir_entry, &args[i][9], false));
+      hash.hash_delimiter(option == "-fplugin" ? "plugin" : "pass_plugin");
+      TRY(hash_compiler(ctx, hash, dir_entry, *plugin, false));
       return {};
     }
   }
