@@ -98,7 +98,8 @@ struct ArgsInfo
   bool generating_includes = false;
 
   // The dependency target in the dependency file (the object file unless
-  // overridden via e.g. -MT or -MQ).
+  // overridden via e.g. -MT or -MQ). Not set if it's not known which target the
+  // compiler chooses; the dependency file is then kept as is.
   std::optional<std::string> dependency_target;
 
   // Is the compiler being asked to output coverage?

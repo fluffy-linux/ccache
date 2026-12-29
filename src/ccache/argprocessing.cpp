@@ -2305,7 +2305,7 @@ try {
     }
 
     if (!args_info.dependency_target) {
-      fs::path dep_target = args_info.orig_output_obj;
+      std::optional<fs::path> dep_target = args_info.orig_output_obj;
 
       // GCC and Clang behave differently when "-Wp,-M[M]D,wp.d" is used with
       // "-o" but with neither "-MMD" nor "-MT"/"-MQ": GCC uses a dependency
@@ -2323,16 +2323,17 @@ try {
             util::with_extension(args_info.orig_input_file.filename(),
                                  get_default_object_file_extension(ctx.config));
         } else {
-          // How other compilers behave is currently unknown, so bail out.
-          LOG(
-            "-Wp,-M[M]D with -o without -MMD, -MQ or -MT is only supported for"
-            " GCC-like or Clang compilers");
-          return tl::unexpected(Statistic::unsupported_compiler_option);
+          // How other compilers behave is unknown, so leave the target as the
+          // compiler wrote it. hash_common_info then makes the result specific
+          // to the source and object files.
+          dep_target.reset();
         }
       }
 
-      args_info.dependency_target =
-        depfile::escape_filename(util::pstr(dep_target).str());
+      if (dep_target) {
+        args_info.dependency_target =
+          depfile::escape_filename(util::pstr(*dep_target).str());
+      }
     }
   }
 

@@ -1719,4 +1719,35 @@ TEST_CASE("-fprebuilt-implicit-modules is cacheable with modules sloppiness")
   CHECK(result);
 }
 
+TEST_CASE("-Wp,-MMD with -o: whose dependency target is known")
+{
+  TestContext test_context;
+  Context ctx;
+  ctx.orig_args = Args::from_string("cc -Wp,-MMD,foo.d -c dir/foo.c -o bar.o");
+  REQUIRE(fs::create_directory("dir"));
+  REQUIRE(util::write_file("dir/foo.c", ""));
+
+  SUBCASE("GCC")
+  {
+    ctx.config.set_compiler_type(CompilerType::gcc);
+    REQUIRE(process_args(ctx));
+    CHECK(ctx.args_info.dependency_target == "foo.o");
+  }
+
+  SUBCASE("Clang")
+  {
+    ctx.config.set_compiler_type(CompilerType::clang);
+    REQUIRE(process_args(ctx));
+    CHECK(ctx.args_info.dependency_target == "bar.o");
+  }
+
+  SUBCASE("Other")
+  {
+    ctx.config.set_compiler_type(CompilerType::other);
+    REQUIRE(process_args(ctx));
+    CHECK(ctx.args_info.generating_dependencies);
+    CHECK(!ctx.args_info.dependency_target);
+  }
+}
+
 TEST_SUITE_END();

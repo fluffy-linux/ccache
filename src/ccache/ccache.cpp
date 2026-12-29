@@ -1924,6 +1924,15 @@ hash_common_info(const Context& ctx, const util::Args& args, Hash& hash)
     hash.hash(util::pstr(ctx.args_info.output_obj.filename()));
   }
 
+  if (ctx.args_info.generating_dependencies
+      && !ctx.args_info.dependency_target) {
+    LOG("Hashing source and object filenames due to unknown dependency target");
+    hash.hash_delimiter("dependency target");
+    hash.hash(ctx.args_info.orig_input_file);
+    hash.hash_delimiter("dependency target object");
+    hash.hash(ctx.args_info.orig_output_obj);
+  }
+
   if (ctx.args_info.profile_arcs) {
     // When using -fprofile-arcs (including implicitly via --coverage) the
     // object file contains a .gcda path based on the absolute object file path.

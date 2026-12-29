@@ -436,6 +436,23 @@ fi
     expect_equal_text_content different_name.d expected.d
 
     # -------------------------------------------------------------------------
+    TEST "-Wp,-MMD with -o without -MMD/-MT/-MQ, unknown compiler type"
+
+    export CCACHE_COMPILERTYPE=other
+    for obj in one.o two.o; do
+        $COMPILER -c -Wp,-MMD,expected.d -o $obj test.c
+        for i in 1 2; do
+            rm -f other.d
+            $CCACHE_COMPILE -c -Wp,-MMD,other.d -o $obj test.c
+            expect_equal_text_content other.d expected.d
+        done
+    done
+    expect_stat unsupported_compiler_option 0
+    expect_stat direct_cache_hit 2
+    expect_stat cache_miss 2
+    unset CCACHE_COMPILERTYPE
+
+    # -------------------------------------------------------------------------
     TEST "-Wp,-D"
 
     $CCACHE_COMPILE -c -Wp,-DFOO test.c

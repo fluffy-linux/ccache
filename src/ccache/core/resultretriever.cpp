@@ -229,8 +229,6 @@ void
 ResultRetriever::write_dependency_file(const fs::path& path,
                                        std::span<const uint8_t> data)
 {
-  ASSERT(m_ctx.args_info.dependency_target);
-
   util::Fd fd(open(
     util::pstr(path).c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_BINARY, 0666));
   if (!fd) {
@@ -245,7 +243,7 @@ ResultRetriever::write_dependency_file(const fs::path& path,
   std::string_view str_data = util::to_string_view(data);
   size_t start_pos = 0;
   const size_t colon_pos = str_data.find(": ");
-  if (colon_pos != std::string::npos) {
+  if (m_ctx.args_info.dependency_target && colon_pos != std::string::npos) {
     const auto obj_in_dep_file = str_data.substr(0, colon_pos);
     const auto& dep_target = *m_ctx.args_info.dependency_target;
     if (obj_in_dep_file != dep_target) {
